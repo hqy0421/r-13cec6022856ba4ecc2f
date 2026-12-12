@@ -13,6 +13,7 @@ const model = {
   styleReady: false,
   copyReady: byId('lead').dataset.copy === 'initial'
 };
+let revisionTicket = 0;
 
 function setCopy(data, state) {
   if (data.title !== undefined) {
@@ -106,16 +107,23 @@ function prepareAnnex() {
 }
 
 async function applyRevision(role) {
+  const ticket = ++revisionTicket;
   try {
     const data = await localData(role);
+    const mark = data.revision === 'urgent' ? '临时调整' : '普通更订';
+    if (ticket !== revisionTicket) {
+      note('更订作废', `迟到的${mark}未排入`);
+      return;
+    }
     setCopy(data, 'delivered');
     model.revision = data.revision;
-    const mark = data.revision === 'urgent' ? '临时调整' : '普通更订';
     byId('edition-revision').textContent = mark;
     note('更订排入', mark);
     deliver({ type: 'feedback', message: `已排入${mark}` });
   } catch (error) {
-    reportError(error.message);
+    if (ticket === revisionTicket) {
+      reportError(error.message);
+    }
   }
 }
 

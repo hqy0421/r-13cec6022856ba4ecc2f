@@ -2,7 +2,40 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { listenPress } from '../server/app.mjs';
 import { launchChromium, until } from './chromium.mjs';
-import { inFrame, openDesk, signCurrent, startRun } from './desk-driver.mjs';
+import { inFrame, openDesk, selectRecipe, signCurrent, startRun } from './desk-driver.mjs';
+
+test('同轮接连换稿以最后一次选稿落版', async t => {
+  const press = await listenPress();
+  t.after(press.close);
+  const browser = await launchChromium();
+  t.after(browser.close);
+  const { channel } = browser;
+
+  await openDesk(channel, press.url);
+  await selectRecipe(channel, { preset: 'revision' });
+  await startRun(channel);
+  await until(() => channel.evaluate("!document.querySelector('#revise').disabled"), '换稿操作可用');
+  await inFrame(channel, "doc.querySelector('#lead')?.textContent", '首屏导语就位');
+
+  await channel.click('#revise');
+  await channel.click('#urgent');
+
+  const early = await inFrame(
+    channel,
+    "doc.querySelector('#edition-revision').textContent === '临时调整' ? '临时调整' : null",
+    '临时调整先落版'
+  );
+  assert.equal(early, '临时调整');
+
+  const settled = await inFrame(channel, `(() => {
+    const delivered = win.performance.getEntriesByType('resource')
+      .some(row => new URL(row.name).pathname.endsWith('/revise') && row.responseEnd > 0);
+    return delivered ? doc.querySelector('#edition-revision').textContent : null;
+  })()`, '迟到的普通更订交付结束');
+  assert.equal(settled, '临时调整');
+  const lead = await inFrame(channel, "doc.querySelector('#lead').textContent", '最终导语');
+  assert.equal(lead, '东岸入口改由栈桥进入，周六九点照常开放。');
+});
 
 test('Chromium 实际排版、资源竞争、签样与复跑入口', async t => {
   const press = await listenPress();

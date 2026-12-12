@@ -1,9 +1,11 @@
+import { randomBytes } from 'node:crypto';
+
 export function clonePlain(value) {
   return JSON.parse(JSON.stringify(value));
 }
 
 export function proofId(edition) {
-  return `sheet-${edition}`;
+  return `sheet-${edition}-${randomBytes(6).toString('hex')}`;
 }
 
 export function problem(message, status = 400) {

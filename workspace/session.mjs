@@ -53,6 +53,7 @@ export class RunView {
     this.ledgerPending = false;
     this.lastRead = 0;
     this.feedback = '';
+    this.pending = [];
     this.pauseTimer = setTimeout(() => {
       this.deadline = true;
       if (!this.current) {
@@ -64,8 +65,13 @@ export class RunView {
   }
 
   command(action) {
-    if (!this.disposed) {
+    if (this.disposed) {
+      return;
+    }
+    if (this.current) {
       this.send(action);
+    } else {
+      this.pending.push(action);
     }
   }
 
@@ -87,6 +93,11 @@ export class RunView {
       this.onChange();
     } else if (event.data.type === 'sample') {
       this.current = event.data.value;
+      if (this.pending.length) {
+        for (const action of this.pending.splice(0)) {
+          this.send(action);
+        }
+      }
       if (this.deadline && !this.snapshot) {
         this.capture();
       }

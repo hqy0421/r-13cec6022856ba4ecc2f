@@ -56,3 +56,51 @@ test('回环 HTTP 入口交付真实正文并记下服务器时序', async t => 
   assert.equal(ledger.records[0].role, 'draft');
   assert.ok(ledger.records[0].completed >= ledger.records[0].dispatched + 55);
 });
+
+test('同一期多次存签各自留存当时的稿件', async t => {
+  const press = await listenPress();
+  t.after(press.close);
+  const created = await fetch(`${press.url}/api/runs`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ preset: 'revision' })
+  });
+  assert.equal(created.status, 201);
+  const run = await created.json();
+  const sign = async revision => {
+    const response = await fetch(`${press.url}/api/proofs`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        token: run.token,
+        trace: {
+          at: 900,
+          readableAt: 400,
+          geometry: { width: 980, height: 640 },
+          document: { headline: '周末河岸慢行线开放', deck: '', lead: '导语', body: [] },
+          resourceTime: [],
+          revision
+        }
+      })
+    });
+    assert.equal(response.status, 201);
+    return response.json();
+  };
+  const first = await sign('revise');
+  const second = await sign('urgent');
+  assert.notEqual(first.id, second.id);
+  assert.ok(first.id.startsWith('sheet-river-news-'));
+  const list = await fetch(`${press.url}/api/proofs`).then(response => response.json());
+  assert.equal(list.length, 2);
+  const openFirst = await fetch(`${press.url}/api/proofs/${first.id}`).then(response => response.json());
+  const openSecond = await fetch(`${press.url}/api/proofs/${second.id}`).then(response => response.json());
+  assert.equal(openFirst.composition.revision, 'revise');
+  assert.equal(openFirst.composition.title, '开放时间更订');
+  assert.equal(openSecond.composition.revision, 'urgent');
+  assert.equal(openSecond.composition.title, '入口临时调整');
+  const printFirst = await fetch(`${press.url}/proofs/${first.id}`).then(response => response.text());
+  assert.match(printFirst, /开放时间更订/);
+  assert.doesNotMatch(printFirst, /入口临时调整/);
+  const printSecond = await fetch(`${press.url}/proofs/${second.id}`).then(response => response.text());
+  assert.match(printSecond, /入口临时调整/);
+});
